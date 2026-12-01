@@ -94,11 +94,6 @@ import { ALLOWED_HOSTS } from "./data/common/consts.js";
                     self.setSectionDataLoadedFlag("topTerms", true);
                 });
             },
-            "substudyTerms": function() {
-                tnthAjax.getTerms(self.userId, "", "", function() {
-                    self.setSectionDataLoadedFlag("substudyTerms", true);
-                });
-            },
             "demographicsContainer": function() {
                 tnthAjax.getDemo(self.userId, {useWorker:true}, function(data) {
                     self.setSectionDataLoadedFlag("demographicsContainer", true);
@@ -470,9 +465,6 @@ import { ALLOWED_HOSTS } from "./data/common/consts.js";
                 }
                 setTimeout(function() { Utility.disableHeaderFooterLinks();}, 1000);
             },
-            "substudyTerms": function() {
-                setTimeout(function() { Utility.disableHeaderFooterLinks();}, 1000);
-            },
             "orgsContainer": function() {
                 if (preselectClinic) {
                     self.handlePreSelectedClinic();
@@ -529,9 +521,6 @@ import { ALLOWED_HOSTS } from "./data/common/consts.js";
         var self = this;
         var events = {
             "topTerms": function() {
-                self.termsCheckboxEvent();
-            },
-            "substudyTerms": function() {
                 self.termsCheckboxEvent();
             },
             "demographicsContainer": function() {
@@ -879,9 +868,6 @@ import { ALLOWED_HOSTS } from "./data/common/consts.js";
             $(this).on("click", function(e) {
                 e.stopPropagation();
             });
-        });
-        $("#substudyTerms .terms-tick-box").on("click", function() {
-            termsEvent.apply(this);
         });
     };
 

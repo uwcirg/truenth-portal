@@ -658,7 +658,6 @@ import {
                   "placeholder",
                   encodeURIComponent($(this).attr("data-parent-name")),
                 );
-                console.log("agreement URL ", agreementURL);
                 var ct = $("#consentDate").val();
                 if (!agreementURL) {
                   return true;
