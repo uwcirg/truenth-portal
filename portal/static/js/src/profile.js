@@ -9,8 +9,9 @@ import ClinicalQuestions from "./modules/ClinicalQuestions.js";
 import Consent from "./modules/Consent.js";
 import {sortArrayByField} from "./modules/Utility.js";
 import {
-  REQUIRED_PI_ROLES,
-  REQUIRED_PI_ROLES_WARNING_MESSAGE,
+    ALLOWED_HOSTS,
+    REQUIRED_PI_ROLES,
+    REQUIRED_PI_ROLES_WARNING_MESSAGE,
 } from "./data/common/consts.js";
 
 /*
@@ -2601,46 +2602,23 @@ export default (function() {
             getConsentRow: function(item) {
                 if (!item) {return false;}
                 var self = this, sDisplay = self.getConsentStatusHTMLObj(item).statusHTML;
-                var contentArray = [
-                  {
-                    content: self.getConsentOrgDisplayName(item),
-                  },
-                  {
-                    content:
-                      sDisplay +
-                      (self.isConsentStatusEditable(item)
-                        ? self.getConsentEditDisplayIconHTML(
-                            item,
-                            "profileConsentListModal"
-                          )
-                        : ""),
-                    _class: "indent",
-                  },
-                  {
-                    content: (function (item) {
-                      var viewLinkHTML = `<span class="agreement">&nbsp;&nbsp;<a href="${decodeURIComponent(item.agreement_url)}" target="_blank"><em>${i18next.t("View")}</em></a></span>`;
-                      var s = viewLinkHTML + self.getLREditIconHTML(item);
-                      if (self.isDefaultConsent(item)) {
-                        s =
-                          i18next.t("Sharing information with clinics") +
-                          viewLinkHTML;
-                      }
-                      return s;
-                    })(item),
-                  },
-                  {
-                    content:
-                      self.modules.tnthDates.formatDateString(
-                        item.acceptance_date,
-                      ) +
-                      (self.isConsentDateEditable(item)
-                        ? self.getConsentEditDisplayIconHTML(
-                            item,
-                            "consentDateModal"
-                          )
-                        : "&nbsp;"),
-                  },
-                ];
+                var contentArray = [{
+                    content: self.getConsentOrgDisplayName(item)
+                }, {
+                    content: sDisplay + (self.isConsentStatusEditable(item) ? self.getConsentEditDisplayIconHTML(item, "profileConsentListModal") : ""),
+                    "_class": "indent"
+                }, {
+                    content: (function(item) {
+                        var viewLinkHTML = `<span class="agreement">&nbsp;&nbsp;<a href="${decodeURIComponent(Utility.getSafeLocalUrl(item.agreement_url, "", ALLOWED_HOSTS))}" target="_blank"><em>${i18next.t("View")}</em></a></span>`;
+                        var s = viewLinkHTML + self.getLREditIconHTML(item);
+                        if (self.isDefaultConsent(item)) {
+                            s = i18next.t("Sharing information with clinics") + viewLinkHTML;
+                        }
+                        return s;
+                    })(item)
+                }, {
+                    content: self.modules.tnthDates.formatDateString(item.acceptance_date) + (self.isConsentDateEditable(item) ? self.getConsentEditDisplayIconHTML(item, "consentDateModal") : "&nbsp;")
+                }];
                 this.consent.consentDisplayRows.push(contentArray);
             },
             getConsentHistoryRow: function(item) {
