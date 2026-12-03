@@ -479,6 +479,10 @@ def challenge_identity(request_path=None):
     if request.method == 'POST':
         form = ChallengeIdForm(request.form)
         user = unchecked_get_user(user_id)
+        if user.is_locked_out:
+            message = 'user locked out of challenge due to multiple failures',
+            auditable_event(message=message, user_id=user.id, subject_id=user.id, context='login')
+            abort(404, _("User Not Found"))
     else:
         user = unchecked_get_user(user_id)
         form = ChallengeIdForm(
