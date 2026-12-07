@@ -105,8 +105,8 @@ def roles(user_id):
 
 @role_api.route('/api/user/<int:user_id>/roles', methods=('POST',))
 @crossdomain()
-@oauth.require_oauth()
 @roles_required([ROLE.ADMIN.value, ROLE.SERVICE.value])
+@oauth.require_oauth()
 def add_roles(user_id):
     """Add roles to user, returns simple JSON defining user roles
 
