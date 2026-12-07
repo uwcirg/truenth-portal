@@ -273,24 +273,22 @@ export default { /*global $ */
         this.reportError(userId ? userId : "Not available", url, errorMessage, true);
     },
     "reportError": function(userId, page_url, message, sync) {
-        let MAX_MESSAGE_LENGTH = 1900;
-        //params need to contain the following: subject_id: User on which action is being attempted message: Details of the error event page_url: The page requested resulting in the error
-        var params = {};
-        page_url = page_url || window.location.href;
-        params.subject_id = userId || 0;
-        params.page_url = page_url;
-        params.message = "Error generated in JS - " + (message ? message.replace(/["']/g, "") : "no detail available"); //don't think we want to translate message sent back to the server here
-        params.message = params.message.substring(0, MAX_MESSAGE_LENGTH)
-        console.log("Errors occurred....."); /*eslint no-console: off */
-        console.log(params); /*global console*/
+        const MAX_MESSAGE_LENGTH = 1900;
+        const params = {};
+        const id = parseInt(String(userId || "").replace(/["']/g, ""), 10);
+        params.subject_id = Number.isFinite(id) ? id : 0;
+        params.page_url = String(page_url || window.location.href).replace(/["']/g, "");
+        params.message = ("Error generated in JS - " +
+            (message ? String(message).replace(/["']/g, "") : "no detail available"))
+            .substring(0, MAX_MESSAGE_LENGTH);
+        console.log("Errors occurred.....", params); /*eslint no-console: off */
         $.ajax({
             type: "GET",
             url: "/report-error",
-            contentType: "application/json; charset=utf-8",
             cache: false,
-            async: (sync ? false : true),
+            async: !sync,
             data: params
-        }).done(function() {}).fail(function() {});
+        });
     },
     "FieldLoaderHelper": {
         delayDuration: 300,
