@@ -469,6 +469,10 @@ def challenge_identity(request_path=None):
     if request.method == 'POST':
         form = ChallengeIdForm(request.form)
         user = unchecked_get_user(user_id)
+        if user.is_locked_out:
+            message = 'user locked out of challenge due to multiple failures',
+            auditable_event(message=message, user_id=user.id, subject_id=user.id, context='login')
+            abort(404, _("User Not Found"))
     else:
         user = unchecked_get_user(user_id)
         form = ChallengeIdForm(
@@ -501,17 +505,21 @@ def challenge_identity(request_path=None):
                 first_name, last_name, birthdate),
             user_id=user.id, subject_id=user.id,
             context='authentication')
-        # very modest brute force test
-        form.retry_count.data = int(form.retry_count.data) + 1
-        if form.retry_count.data >= 1:
+
+        # Confirm brute force isn't being attempted
+        retry_count = user.add_password_verification_failure()
+        if retry_count >= 1:
             error = _("Unable to match identity")
-        if form.retry_count.data > 3:
+        if user.is_locked_out:
+            message = 'user locked out of challenge due to multiple failures',
+            auditable_event(message=message, user_id=user.id, subject_id=user.id, context='login')
             abort(404, _("User Not Found"))
 
         return render_template(
             'challenge_identity.html', form=form, errorMessage=error)
 
     # identity confirmed
+    user.reset_lockout()  # reset attempt counters for next login
     session['challenge_verified_user_id'] = user.id
     if merging_accounts:
         user.mask_email()
