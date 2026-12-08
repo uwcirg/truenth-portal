@@ -1,7 +1,7 @@
 """fix physactivity valueCoding
 
 Revision ID: dc51f183bbd7
-Revises: 138e7a0feffc
+Revises: b5b6f6753c9b
 Create Date: 2026-11-30 19:00:52.692
 
 """
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'dc51f183bbd7'
-down_revision = '138e7a0feffc'
+down_revision = 'b5b6f6753c9b'
 
 CODING_SYSTEM = "https://eproms.truenth.org/api/codings/assessment"
 
