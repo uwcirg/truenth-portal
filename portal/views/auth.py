@@ -853,6 +853,7 @@ def token_status():
       - ServiceToken: []
 
     """
+    current_app.logger.debug("enter /oauth/token-status")
     authorization = request.headers.get('Authorization')
     if not authorization:
         abort(401, "Authorization header required")
@@ -986,6 +987,7 @@ def access_token():
       - OAuth2AuthzFlow: []
 
     """
+    current_app.logger.debug("enter /oauth/token")
     for field in request.form:
         if '\0' in request.form[field]:
             abort(400, "invalid {} string".format(field))
@@ -1072,6 +1074,7 @@ def authorize(*args, **kwargs):
     # Interventions may include additional text to display as a way
     # to "customize registration".  Store in session for display in
     # templates.
+    current_app.logger.debug("enter /oauth/authorize (check for allow access)")
     if 'display_html' in request.args:
         session['display_html'] = request.args.get('display_html')
         current_app.logger.debug("display_html:" +
@@ -1096,6 +1099,7 @@ def authorize(*args, **kwargs):
 
         return redirect('/')
     # See "hardwired" note in docstring above
+    current_app.logger.debug("return True from /oauth/authorize (allow access)")
     return True
 
 
@@ -1114,4 +1118,5 @@ def unauthorized_endpoint():
     Most importantly, raise a 401 so clients can catch this scenario.
 
     """
+    current_app.logger.debug("raise 401 from /unauthorized_endpoint")
     abort(401)
