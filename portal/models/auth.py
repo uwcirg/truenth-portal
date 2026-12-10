@@ -205,23 +205,65 @@ class Token(db.Model):
 
 @oauth.grantgetter
 def load_grant(client_id, code):
-    return Grant.query.filter_by(client_id=client_id, code=code).first()
+    code_fp = (code or '')[:8] or None
+    grant = Grant.query.filter_by(client_id=client_id, code=code).first()
+    if not grant:
+        current_app.logger.warning(
+            "oauth grant not found client_id=%s code_fp=%s",
+            client_id,
+            code_fp,
+        )
+        return None
+
+    now = datetime.utcnow()
+    if grant.expires and now > grant.expires:
+        age_seconds = (now - grant.expires).total_seconds()
+        current_app.logger.warning(
+            "oauth grant expired client_id=%s code_fp=%s "
+            "expired_ago_seconds=%.1f expires=%s",
+            client_id,
+            code_fp,
+            age_seconds,
+            grant.expires.isoformat(),
+        )
+        return grant
+
+    remaining = (grant.expires - now).total_seconds() if grant.expires else None
+    current_app.logger.debug(
+        "oauth grant found client_id=%s code_fp=%s "
+        "remaining_seconds=%s user_id=%s",
+        client_id,
+        code_fp,
+        remaining,
+        grant.user_id,
+    )
+    return grant
 
 
 @oauth.grantsetter
 def save_grant(client_id, code, request, *args, **kwargs):
     # decide the expires time yourself
     expires = datetime.utcnow() + timedelta(seconds=100)
+    user = current_user()
     grant = Grant(
         client_id=client_id,
         code=code['code'],
         redirect_uri=request.redirect_uri,
         _scopes=' '.join(request.scopes),
-        user=current_user(),
+        user=user,
         expires=expires
     )
     db.session.add(grant)
     db.session.commit()
+    code_fp = (code.get('code') or '')[:8] or None
+    current_app.logger.info(
+        "oauth grant created client_id=%s code_fp=%s user_id=%s "
+        "expires=%s ttl_seconds=100",
+        client_id,
+        code_fp,
+        getattr(user, 'id', None),
+        expires.isoformat(),
+    )
     return grant
 
 

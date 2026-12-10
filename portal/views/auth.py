@@ -991,7 +991,36 @@ def access_token():
     for field in request.form:
         if '\0' in request.form[field]:
             abort(400, "invalid {} string".format(field))
+
+    # Safe request context for diagnosing token-exchange 401s. Never log
+    # client_secret or a full authorization / refresh token.
+    code = request.form.get('code') or ''
+    code_fp = code[:8] if code else None
+    current_app.logger.info(
+        "/oauth/token request grant_type=%s client_id=%s redirect_uri=%s "
+        "has_code=%s code_fp=%s has_refresh_token=%s has_client_secret=%s",
+        request.form.get('grant_type'),
+        request.form.get('client_id'),
+        request.form.get('redirect_uri'),
+        bool(code),
+        code_fp,
+        bool(request.form.get('refresh_token')),
+        bool(request.form.get('client_secret')),
+    )
     return None
+
+
+@auth.after_request
+def log_oauth_token_errors(response):
+    """Surface oauthlib error JSON when /oauth/token returns 4xx."""
+    if request.path == '/oauth/token' and 400 <= response.status_code < 500:
+        body = response.get_data(as_text=True)
+        current_app.logger.warning(
+            "/oauth/token failed status=%s body=%s",
+            response.status_code,
+            body,
+        )
+    return response
 
 
 @auth.route('/oauth/authorize', methods=('GET', 'POST'))

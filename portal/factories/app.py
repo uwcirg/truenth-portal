@@ -261,6 +261,36 @@ def configure_logging(app):  # pragma: no cover
     task_logger.setLevel(level)
     app.logger.setLevel(level)
 
+    # OAuth library logging is helpful for token-exchange debugging.
+    # Always send these to container stdout/stderr — never LOG_FOLDER files.
+    def configure_oauth_lib_loggers():
+        stream_handler = logging.StreamHandler(sys.stdout)
+        stream_handler.setLevel(level)
+        for name in ('oauthlib', 'flask_oauthlib'):
+            log = logging.getLogger(name)
+            log.setLevel(level)
+            # Drop any prior file handlers; keep non-file app handlers
+            # (e.g. json_logging) so output stays on the container stream.
+            log.handlers = [
+                h for h in log.handlers
+                if not isinstance(h, logging.FileHandler)
+            ]
+            for handler in app.logger.handlers:
+                if isinstance(handler, logging.FileHandler):
+                    continue
+                if handler not in log.handlers:
+                    log.addHandler(handler)
+            has_stream = any(
+                isinstance(h, logging.StreamHandler)
+                and not isinstance(h, logging.FileHandler)
+                for h in log.handlers
+            )
+            if not has_stream:
+                log.addHandler(stream_handler)
+            log.propagate = False
+
+    configure_oauth_lib_loggers()
+
     if app.testing or not app.config.get('LOG_FOLDER'):
         # Write logs to stdout by default and when testing
         return
@@ -295,13 +325,9 @@ def configure_logging(app):  # pragma: no cover
 
     app.logger.addHandler(info_file_handler)
     task_logger.addHandler(info_file_handler)
-
-    # OAuth library logging tends to be helpful for connection
-    # debugging
-    for logger in ('oauthlib', 'flask_oauthlib'):
-        log = logging.getLogger(logger)
-        log.setLevel(level)
-        log.addHandler(info_file_handler)
+    # Re-run after the file handler is added to app.logger so oauthlib
+    # loggers keep stdout/stderr only and do not pick up the file handler.
+    configure_oauth_lib_loggers()
 
     # app.logger.debug("initiate logging done at level %s, %d",
     #    app.config['LOG_LEVEL'], level)
