@@ -270,17 +270,7 @@ def contact():
     if request.method == 'GET':
         sendername = user.display_name if user else ''
         email = user.email if user else ''
-        recipient_types = []
-        for org in Organization.query.filter(Organization.email.isnot(None)):
-            if '@' in org.email:
-                recipient_types.append((org.name, org.email))
-        config_recipients = current_app.config.get('CONTACT_RECIPIENTS')
-        if config_recipients:
-            recipient_types = recipient_types + config_recipients
-        return render_template(
-            'eproms/contact.html', sendername=sendername, email=email,
-            user=user,
-            types=recipient_types)
+        return render_template( 'eproms/contact.html', sendername=sendername, email=email, user=user)
 
     if (not user and
             current_app.config.get('RECAPTCHA_SITE_KEY', None) and
@@ -303,7 +293,10 @@ def contact():
         abort(400, "No contact request body provided")
     body = "From: {sendername}<br />Email: {sender}<br /><br />{body}".format(
         sendername=sendername, sender=sender, body=formbody)
-    recipient = request.form.get('type')
+    recipient = None
+    org = Organization.query.filter(Organization.email.isnot(None)).first()
+    if '@' in org.email:
+        recipient = org.email
     recipient = recipient or current_app.config['CONTACT_SENDTO_EMAIL']
     if not recipient:
         abort(400, "No recipient found")
