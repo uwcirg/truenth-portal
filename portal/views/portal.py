@@ -72,7 +72,6 @@ from ..models.organization import (
     UserOrganization,
 )
 from ..models.overall_status import OverallStatus
-from ..models.research_study import EMPRO_RS_ID, ResearchStudy
 from ..models.role import ALL_BUT_WRITE_ONLY, ROLE
 from ..models.table_preference import TablePreference
 from ..models.url_token import BadSignature, SignatureExpired, verify_token
@@ -213,15 +212,6 @@ class ShortcutAliasForm(FlaskForm):
             except NoResultFound:
                 raise validators.ValidationError("Code not found")
 
-
-@portal.route('/substudy-tailored-content')
-@oauth.require_oauth()
-def substudy_tailored_content():
-    return send_from_directory(
-        safe_join(current_app.static_folder, 'templates'),
-        'substudy_tailored_content.html',
-        cache_timeout=-1
-    )
 
 @portal.route('/go', methods=['GET', 'POST'])
 def specific_clinic_entry():
@@ -400,12 +390,12 @@ def access_via_token(token, next_step=None):
         # If user does not have PROMOTE_WITHOUT_IDENTITY_CHALLENGE,
         # challenge the user identity, followed by a redirect to the
         # appropriate page.
-        session['challenge.user_id'] = user.id
         if not all((user.birthdate, user.first_name, user.last_name)):
             current_app.logger.error(
                 "{} w/o all (birthdate, first_name, last_name); can't "
                 "verify".format(user))
             abort(400, "invalid state - can't continue")
+        session['challenge.user_id'] = user.id
 
         if ROLE.ACCESS_ON_VERIFY.value in has:
             # Send user to verify, and then follow post login flow
@@ -440,10 +430,6 @@ def access_via_token(token, next_step=None):
 
 class ChallengeIdForm(FlaskForm):
     retry_count = HiddenField('retry count', default=0)
-    next_url = HiddenField('next')
-    user_id = HiddenField('user')
-    merging_accounts = HiddenField('merging_accounts')
-    access_on_verify = HiddenField('access_on_verify')
     first_name = StringField(
         'First Name', validators=[validators.input_required()])
     last_name = StringField(
@@ -453,22 +439,12 @@ class ChallengeIdForm(FlaskForm):
 
 
 @portal.route('/challenge', methods=['GET', 'POST'])
-def challenge_identity(
-        user_id=None, next_url=None, merging_accounts=False,
-        access_on_verify=False, request_path=None):
+def challenge_identity(request_path=None):
     """Challenge the user to verify themselves
 
     Can't expose the parameters for security reasons - use the session,
-    namespace each variable i.e. session['challenge.user_id'] unless
-    calling as a function.
+    namespace each variable i.e. session['challenge.user_id'].
 
-    :param user_id: the user_id to verify - invited user or the like
-    :param next_url: destination url on successful challenge completion
-    :param merging_accounts: boolean value, set true IFF on success, the
-        user account will be merged into a new account, say from a weak
-        authenicated WRITE_ONLY invite account
-    :param access_on_verify: boolean value, set true IFF on success, the
-        user should be logged in once validated, i.e. w/o a password
     :param request_path: the requested url prior to redirection to here
         necessary in no cookie situations, to redirect user back
 
@@ -484,23 +460,19 @@ def challenge_identity(
         return redirect(url_for(
             'portal.require_cookies', target=request_path))
 
-    if request.method == 'GET':
-        # Pull parameters from session if not defined
-        if not (user_id and next_url):
-            user_id = session.get('challenge.user_id')
-            next_url = session.get('challenge.next_url')
-            merging_accounts = session.get(
-                'challenge.merging_accounts', False)
-            access_on_verify = session.get(
-                'challenge.access_on_verify', False)
+    # Always pull parameters from session, don't trust form data
+    user_id = session.get('challenge.user_id')
+    next_url = session.get('challenge.next_url')
+    merging_accounts = session.get('challenge.merging_accounts', False)
+    access_on_verify = session.get('challenge.access_on_verify', False)
 
     if request.method == 'POST':
         form = ChallengeIdForm(request.form)
-        if form.next_url.data:
-            validate_origin(form.next_url.data)
-        if not form.user_id.data:
-            abort(400, "missing user in identity challenge")
-        user = unchecked_get_user(form.user_id.data)
+        user = unchecked_get_user(user_id)
+        if user.is_locked_out:
+            message = 'user locked out of challenge due to multiple failures',
+            auditable_event(message=message, user_id=user.id, subject_id=user.id, context='login')
+            abort(404, _("User Not Found"))
     else:
         user = unchecked_get_user(user_id)
         form = ChallengeIdForm(
@@ -533,26 +505,31 @@ def challenge_identity(
                 first_name, last_name, birthdate),
             user_id=user.id, subject_id=user.id,
             context='authentication')
-        # very modest brute force test
-        form.retry_count.data = int(form.retry_count.data) + 1
-        if form.retry_count.data >= 1:
+
+        # Confirm brute force isn't being attempted
+        retry_count = user.add_password_verification_failure()
+        if retry_count >= 1:
             error = _("Unable to match identity")
-        if form.retry_count.data > 3:
+        if user.is_locked_out:
+            message = 'user locked out of challenge due to multiple failures',
+            auditable_event(message=message, user_id=user.id, subject_id=user.id, context='login')
             abort(404, _("User Not Found"))
 
         return render_template(
             'challenge_identity.html', form=form, errorMessage=error)
 
     # identity confirmed
+    user.reset_lockout()  # reset attempt counters for next login
     session['challenge_verified_user_id'] = user.id
-    if form.merging_accounts.data == 'True':
+    if merging_accounts:
         user.mask_email()
         db.session.commit()
         session['invited_verified_user_id'] = user.id
-    if form.access_on_verify.data == 'True':
+    if access_on_verify:
         # Log user in as they have now verified
         login_user(user=user, auth_method='url_authenticated_and_verified')
-    return redirect(form.next_url.data)
+    validate_origin(next_url)
+    return redirect(next_url)
 
 
 @portal.route('/confirm-identity', methods=['GET', 'POST'])
@@ -597,11 +574,6 @@ def initial_queries():
             r = ROLE.STAFF.value if r == ROLE.STAFF_ADMIN.value else r
             role = r
     terms = get_terms(user.locale_code, org, role)
-    substudy_terms = None
-    enrolled_in_substudy = EMPRO_RS_ID in ResearchStudy.assigned_to(user)
-    if enrolled_in_substudy:
-        substudy_terms = get_terms(locale_code=user.locale_code, org=org,
-                                   role=role, research_study_id=EMPRO_RS_ID)
 
     # need this at all time now for ui
     consent_agreements = Organization.consent_agreements(
@@ -609,7 +581,6 @@ def initial_queries():
 
     return render_template(
         'initial_queries.html', user=user, terms=terms,
-        substudy_terms=substudy_terms,
         consent_agreements=consent_agreements)
 
 

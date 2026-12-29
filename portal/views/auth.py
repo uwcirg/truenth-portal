@@ -317,6 +317,25 @@ def login_user_with_provider(request, provider):
     original_image_url = user.image_url
     user.image_url = user_info.image_url
 
+    # Don't allow any elevated accounts in via IdP as it circumvents 2FA
+    if user.has_role(
+            ROLE.ADMIN.value,
+            ROLE.ANALYST.value,
+            ROLE.APPLICATION_DEVELOPER.value,
+            ROLE.CLINICIAN.value,
+            ROLE.CONTENT_MANAGER.value,
+            ROLE.INTERVENTION_STAFF.value,
+            ROLE.PRIMARY_INVESTIGATOR.value,
+            ROLE.RESEARCHER.value,
+            ROLE.SERVICE.value,
+            ROLE.STAFF.value,
+            ROLE.STAFF_ADMIN.value,
+        ):
+        auditable_event(
+            "Preventing elevated account from IdP login",
+            user_id=user.id, subject_id=user.id, context='login')
+        abort(403)
+
     # Finally, commit all of our changes
     db.session.commit()
 
@@ -627,13 +646,12 @@ def next_after_login():
     # It's stored in the session to survive the various redirections needed
     # for external auth, etc.  If found in the session, pop and redirect
     # as defined.
-    elif 'next' in session or request.args.get('next'):
-        next_url = request.args.get('next')
-        if 'next' in session:
-            next_url = session['next']
-            del session['next']
-            current_app.logger.debug(
-                "next_after_login: [have session['next']] -> %s", next_url)
+    elif 'next' in session:
+        next_url = session['next']
+        del session['next']
+        current_app.logger.debug(
+            "next_after_login: [have session['next']] -> %s", next_url)
+
         if 'suspend_initial_queries' in session:
             del session['suspend_initial_queries']
         resp = redirect(next_url)

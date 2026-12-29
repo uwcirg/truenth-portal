@@ -160,7 +160,7 @@ def portal_wrapper_html():
             current_app.logger.warning(
                 "invalid origin on login_url `%s` from referer `%s`",
                 login_url, request.headers.get('Referer'))
-            return make_response("login_url lacks a valid origin: {}".format(
+            return jsonify(message="login_url lacks a valid origin: {}".format(
                 login_url)), 403
     else:
         login_url = None

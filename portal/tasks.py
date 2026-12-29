@@ -425,8 +425,10 @@ def update_tous_task(**kwargs):
 @celery.task(queue=LOW_PRIORITY)
 @scheduled_task
 def token_watchdog(**kwargs):
-    """Clean up stale tokens and alert service sponsors if nearly expired"""
+    """Clean up stale reports and tokens. alert service sponsors if nearly expired"""
     from .models.auth import token_janitor
+    from .models.questionnaire_response import report_dir_janitor
+    report_dir_janitor()
     error_emails = token_janitor()
     if error_emails:
         return '\nUnable to reach recipient(s): {}'.format(
@@ -459,38 +461,18 @@ def celery_beat_health_check_low_priority_queue(**kwargs):
     )
 
 
-@celery.task(name="tasks.extract_observations_task", queue=LOW_PRIORITY)
-def extract_observations_task(questionnaire_response_id):
-    """Task wrapper for extract_observations"""
-    from portal.trigger_states.empro_states import extract_observations
-    extract_observations(questionnaire_response_id)
-
-
-@celery.task(queue=LOW_PRIORITY)
-@scheduled_task
-def process_triggers_task(**kwargs):
-    """Task form - wraps call to testable function `fire_trigger_events` """
-    # Include within function as not all applications include the blueprint
-    from portal.trigger_states.empro_states import fire_trigger_events
-    fire_trigger_events()
-
-
 @celery.task(queue=LOW_PRIORITY)
 @scheduled_task
 def correct_cached_data(**kwargs):
     """Runs jobs to clean up stale adherence and research data caches"""
     # Always "reprocess" - meaning patch any that are out of sync
     reprocess = True
-    from portal.models.research_study import BASE_RS_ID, EMPRO_RS_ID
+    from portal.models.research_study import BASE_RS_ID
     from portal.models.research_data import validate as validate_research_data
     from portal.models.adherence_cache_timeline_validation import validate as timeline_validate
-    from portal.trigger_states.adherence_cache_validation import validate as ts_validate
 
     validate_research_data(reprocess)
-    for research_study_id in (BASE_RS_ID, EMPRO_RS_ID):
-        if research_study_id == EMPRO_RS_ID:
-            ts_validate(reprocess)
-
+    for research_study_id in (BASE_RS_ID,):
         timeline_validate(research_study_id, reprocess)
 
 
